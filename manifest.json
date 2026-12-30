@@ -1,0 +1,14 @@
+{
+  "name": "Air2 Revival YouTube Player",
+  "short_name": "Air2 Revival",
+  "description": "A lightweight YouTube player for iPad.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101114",
+  "theme_color": "#101114",
+  "orientation": "any",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
