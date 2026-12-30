@@ -1,29 +1,69 @@
 (function () {
   'use strict';
 
-  var STORAGE_KEYS = { favorites: 'air2-revival-favorites-v1', history: 'air2-revival-history-v1' };
-  var MAX_HISTORY = 20;
-  var elements = {
-    form: document.getElementById('video-form'), input: document.getElementById('video-url'), status: document.getElementById('status'),
-    title: document.getElementById('video-title'), player: document.getElementById('player'), placeholder: document.getElementById('player-placeholder'),
-    play: document.getElementById('play-button'), pause: document.getElementById('pause-button'), favorite: document.getElementById('favorite-button'),
-    favorites: document.getElementById('favorites-list'), history: document.getElementById('history-list'), count: document.getElementById('favorite-count'), clear: document.getElementById('clear-history')
+  var KEYS = {
+    favorites: 'air2-revival-favorites-v1',
+    history: 'air2-revival-history-v1'
   };
-  var player = null;
-  var currentId = '';
-  var favorites = readList(STORAGE_KEYS.favorites);
-  var history = readList(STORAGE_KEYS.history);
+  var MAX_FAVORITES = 100;
+  var MAX_HISTORY = 30;
+  var MAX_TITLE = 200;
+  var elements = {
+    form: document.getElementById('video-form'),
+    input: document.getElementById('video-url'),
+    status: document.getElementById('status'),
+    title: document.getElementById('video-title'),
+    placeholder: document.getElementById('player-placeholder'),
+    play: document.getElementById('play-button'),
+    pause: document.getElementById('pause-button'),
+    favorite: document.getElementById('favorite-button'),
+    favorites: document.getElementById('favorites-list'),
+    history: document.getElementById('history-list'),
+    count: document.getElementById('favorite-count'),
+    clear: document.getElementById('clear-history')
+  };
 
-  function readList(key) {
+  var player = null;
+  var playerReady = false;
+  var initialId = '';
+  var currentId = '';
+  var apiReady = false;
+  var apiFailed = false;
+  var favorites = readList(KEYS.favorites, MAX_FAVORITES);
+  var history = readList(KEYS.history, MAX_HISTORY);
+
+  function validId(value) {
+    return typeof value === 'string' && /^[A-Za-z0-9_-]{11}$/.test(value);
+  }
+
+  function readList(key, limit) {
     try {
-      var value = JSON.parse(window.localStorage.getItem(key) || '[]');
-      return Array.isArray(value) ? value.filter(function (item) { return item && typeof item.id === 'string'; }) : [];
-    } catch (error) { return []; }
+      var saved = JSON.parse(window.localStorage.getItem(key) || '[]');
+      if (!Array.isArray(saved)) return [];
+      var seen = Object.create(null);
+      var result = [];
+      saved.forEach(function (item) {
+        if (!item || !validId(item.id) || seen[item.id]) return;
+        seen[item.id] = true;
+        result.push({
+          id: item.id,
+          title: typeof item.title === 'string' ? item.title.trim().slice(0, MAX_TITLE) : ''
+        });
+      });
+      return result.slice(0, limit);
+    } catch (error) {
+      return [];
+    }
   }
 
   function save(key, value) {
-    try { window.localStorage.setItem(key, JSON.stringify(value)); }
-    catch (error) { setStatus('Could not save library data on this device.', true); }
+    try {
+      window.localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (error) {
+      setStatus('Could not save library data on this device.', true);
+      return false;
+    }
   }
 
   function setStatus(message, isError) {
@@ -33,134 +73,263 @@
 
   function getVideoId(value) {
     var input = value.trim();
-    if (/^[A-Za-z0-9_-]{11}$/.test(input)) return input;
+    if (validId(input)) return input;
+
     var url;
-    try { url = new URL(input); } catch (error) { return null; }
+    try {
+      url = new URL(input);
+    } catch (error) {
+      return null;
+    }
+
     var host = url.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
     var id = '';
-    if (host === 'youtu.be') id = url.pathname.split('/').filter(Boolean)[0] || '';
-    else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-      if (url.pathname === '/watch') id = url.searchParams.get('v') || '';
-      else {
+    if (host === 'youtu.be') {
+      id = url.pathname.split('/').filter(Boolean)[0] || '';
+    } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      if (url.pathname === '/watch') {
+        id = url.searchParams.get('v') || '';
+      } else {
         var parts = url.pathname.split('/').filter(Boolean);
-        if (parts.length >= 2 && ['embed', 'shorts', 'live', 'v'].indexOf(parts[0]) !== -1) id = parts[1];
+        if (parts.length >= 2 && ['embed', 'shorts', 'live', 'v'].indexOf(parts[0]) !== -1) {
+          id = parts[1];
+        }
       }
     }
-    return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+    return validId(id) ? id : null;
   }
 
-  function titleFor(item) { return item.title || 'YouTube video ' + item.id; }
+  function itemTitle(item) {
+    return item.title || 'YouTube video ' + item.id;
+  }
+
+  function makeRow(kind) {
+    var row = document.createElement('div');
+    row.className = 'video-row';
+    row.dataset.key = '';
+
+    var thumb = document.createElement('button');
+    thumb.className = 'thumb-button';
+    thumb.type = 'button';
+    thumb.dataset.action = 'play';
+    var image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    thumb.appendChild(image);
+
+    var play = document.createElement('button');
+    play.className = 'row-play';
+    play.type = 'button';
+    play.dataset.action = 'play';
+    var title = document.createElement('span');
+    title.className = 'row-title';
+    var subtitle = document.createElement('span');
+    subtitle.className = 'row-subtitle';
+    play.appendChild(title);
+    play.appendChild(subtitle);
+
+    var remove = document.createElement('button');
+    remove.className = 'remove-button';
+    remove.type = 'button';
+    remove.dataset.action = kind === 'favorite' ? 'remove-favorite' : 'remove-history';
+    remove.textContent = '×';
+
+    row.appendChild(thumb);
+    row.appendChild(play);
+    row.appendChild(remove);
+    return row;
+  }
 
   function renderList(target, items, kind) {
-    target.textContent = '';
+    var oldRows = Object.create(null);
+    Array.prototype.forEach.call(target.querySelectorAll('.video-row'), function (row) {
+      oldRows[row.dataset.key] = row;
+    });
+
     if (!items.length) {
+      target.textContent = '';
       var empty = document.createElement('p');
       empty.className = 'empty-state';
-      empty.textContent = kind === 'favorite' ? 'Your favorites will show here.' : 'Videos you play will show here.';
+      empty.textContent = kind === 'favorite' ?
+        'Your favorites will show here.' : 'Videos you play will show here.';
       target.appendChild(empty);
       return;
     }
+
+    var emptyState = target.querySelector('.empty-state');
+    if (emptyState) emptyState.remove();
+
     items.forEach(function (item) {
-      var row = document.createElement('div');
-      row.className = 'video-row';
-      var thumbnailButton = document.createElement('button');
-      thumbnailButton.className = 'thumb-button';
-      thumbnailButton.type = 'button';
-      thumbnailButton.setAttribute('aria-label', 'Play ' + titleFor(item));
-      var image = document.createElement('img');
-      image.src = 'https://i.ytimg.com/vi/' + encodeURIComponent(item.id) + '/mqdefault.jpg';
-      image.alt = '';
-      image.loading = 'lazy';
-      image.decoding = 'async';
-      thumbnailButton.appendChild(image);
-      thumbnailButton.addEventListener('click', function () { loadVideo(item.id); });
-      var playButton = document.createElement('button');
-      playButton.className = 'row-play';
-      playButton.type = 'button';
-      var title = document.createElement('span');
-      title.className = 'row-title';
-      title.textContent = titleFor(item);
-      var subtitle = document.createElement('span');
-      subtitle.className = 'row-subtitle';
-      subtitle.textContent = kind === 'favorite' ? 'Favorite' : 'Recently played';
-      playButton.appendChild(title);
-      playButton.appendChild(subtitle);
-      playButton.addEventListener('click', function () { loadVideo(item.id); });
-      row.appendChild(thumbnailButton);
-      row.appendChild(playButton);
-      if (kind === 'favorite') {
-        var remove = document.createElement('button');
-        remove.className = 'remove-button';
-        remove.type = 'button';
-        remove.setAttribute('aria-label', 'Remove ' + titleFor(item) + ' from favorites');
-        remove.textContent = '×';
-        remove.addEventListener('click', function () { toggleFavorite(item.id); });
-        row.appendChild(remove);
-      }
+      var row = oldRows[item.id] || makeRow(kind);
+      delete oldRows[item.id];
+      row.dataset.key = item.id;
+
+      var title = itemTitle(item);
+      var thumb = row.querySelector('.thumb-button');
+      var play = row.querySelector('.row-play');
+      var remove = row.querySelector('.remove-button');
+
+      thumb.dataset.id = item.id;
+      thumb.setAttribute('aria-label', 'Play ' + title);
+      thumb.firstElementChild.src =
+        'https://i.ytimg.com/vi/' + encodeURIComponent(item.id) + '/mqdefault.jpg';
+
+      play.dataset.id = item.id;
+      play.setAttribute('aria-label', 'Play ' + title);
+      play.querySelector('.row-title').textContent = title;
+      play.querySelector('.row-subtitle').textContent =
+        kind === 'favorite' ? 'Favorite' : 'Recently played';
+
+      remove.dataset.id = item.id;
+      remove.setAttribute('aria-label', kind === 'favorite' ?
+        'Remove ' + title + ' from favorites' : 'Remove ' + title + ' from history');
       target.appendChild(row);
+    });
+
+    Object.keys(oldRows).forEach(function (id) {
+      oldRows[id].remove();
     });
   }
 
-  function renderLibrary() {
-    renderList(elements.favorites, favorites, 'favorite');
-    renderList(elements.history, history, 'history');
+  function renderLibrary(which) {
+    if (!which || which === 'favorites') {
+      renderList(elements.favorites, favorites, 'favorite');
+    }
+    if (!which || which === 'history') {
+      renderList(elements.history, history, 'history');
+    }
     elements.count.textContent = String(favorites.length);
     elements.clear.disabled = history.length === 0;
     updateFavoriteButton();
   }
 
   function updateFavoriteButton() {
-    var saved = favorites.some(function (item) { return item.id === currentId; });
+    var saved = favorites.some(function (item) {
+      return item.id === currentId;
+    });
     elements.favorite.setAttribute('aria-pressed', saved ? 'true' : 'false');
-    elements.favorite.setAttribute('aria-label', saved ? 'Remove from favorites' : 'Add to favorites');
+    elements.favorite.setAttribute('aria-label',
+      saved ? 'Remove from favorites' : 'Add to favorites');
     elements.favorite.firstElementChild.textContent = saved ? '★' : '☆';
-    elements.favorite.querySelector('.favorite-label').textContent = saved ? 'Favorited' : 'Favorite';
+    elements.favorite.querySelector('.favorite-label').textContent =
+      saved ? 'Favorited' : 'Favorite';
     elements.favorite.disabled = !currentId;
   }
 
   function rememberVideo(id, videoTitle) {
-    var known = history.find(function (item) { return item.id === id; });
-    var item = { id: id, title: videoTitle || (known && known.title) || '' };
-    history = [item].concat(history.filter(function (entry) { return entry.id !== id; })).slice(0, MAX_HISTORY);
-    save(STORAGE_KEYS.history, history);
-    renderLibrary();
+    var old = history.find(function (item) {
+      return item.id === id;
+    });
+    history = [{
+      id: id,
+      title: (videoTitle || (old && old.title) || '').slice(0, MAX_TITLE)
+    }].concat(history.filter(function (item) {
+      return item.id !== id;
+    })).slice(0, MAX_HISTORY);
+    save(KEYS.history, history);
+    renderLibrary('history');
   }
 
   function updateCurrentTitle(videoTitle) {
     elements.title.textContent = videoTitle || 'YouTube video ' + currentId;
-    var historyItem = history.find(function (item) { return item.id === currentId; });
+    var historyItem = history.find(function (item) {
+      return item.id === currentId;
+    });
+    var favoriteItem = favorites.find(function (item) {
+      return item.id === currentId;
+    });
+
     if (historyItem && videoTitle && historyItem.title !== videoTitle) {
-      historyItem.title = videoTitle;
-      save(STORAGE_KEYS.history, history);
-      renderLibrary();
+      historyItem.title = videoTitle.slice(0, MAX_TITLE);
+      save(KEYS.history, history);
+      renderLibrary('history');
     }
-    var favoriteItem = favorites.find(function (item) { return item.id === currentId; });
     if (favoriteItem && videoTitle && favoriteItem.title !== videoTitle) {
-      favoriteItem.title = videoTitle;
-      save(STORAGE_KEYS.favorites, favorites);
-      renderLibrary();
+      favoriteItem.title = videoTitle.slice(0, MAX_TITLE);
+      save(KEYS.favorites, favorites);
+      renderLibrary('favorites');
     }
   }
 
-  function onPlayerReady(event) {
-    elements.play.disabled = false;
-    elements.pause.disabled = false;
+  function setControlsReady(ready) {
+    elements.play.disabled = !ready;
+    elements.pause.disabled = !ready;
+  }
+
+  function playerError(event) {
+    elements.placeholder.classList.remove('hidden');
+    setControlsReady(playerReady);
+    var code = event.data;
+    var message = 'YouTube could not play this video (error ' + code + ').';
+    if (code === 2) message = 'That YouTube video ID is invalid.';
+    else if (code === 5) message = 'YouTube could not play this video in the embedded player.';
+    else if (code === 100) message = 'This video is unavailable or private.';
+    else if (code === 101 || code === 150) {
+      message = 'The owner does not allow this video to play here.';
+    } else if (code === 153) {
+      message = 'YouTube needs a valid referrer to play this video. Open the app from its normal web address.';
+    }
+    setStatus(message, true);
+  }
+
+  function playerStateChange(event) {
+    if (event.data === window.YT.PlayerState.PLAYING) {
+      elements.placeholder.classList.add('hidden');
+      var data = event.target.getVideoData();
+      updateCurrentTitle(data && data.title);
+      rememberVideo(currentId, data && data.title);
+      setStatus('Playing.');
+    } else if (event.data === window.YT.PlayerState.PAUSED) {
+      setStatus('Paused.');
+    } else if (event.data === window.YT.PlayerState.ENDED) {
+      setStatus('Video ended.');
+    } else if (event.data === window.YT.PlayerState.BUFFERING) {
+      setStatus('Loading video…');
+    }
+  }
+
+  function playerReadyHandler(event) {
+    playerReady = true;
+    setControlsReady(true);
     elements.placeholder.classList.add('hidden');
-    updateCurrentTitle(event.target.getVideoData().title);
+    if (currentId && currentId !== initialId) {
+      event.target.loadVideoById(currentId);
+    }
+    var data = event.target.getVideoData();
+    updateCurrentTitle(data && data.title);
     setStatus('Ready to play.');
     event.target.playVideo();
   }
 
-  function onPlayerStateChange(event) {
-    if (event.data === window.YT.PlayerState.PLAYING) {
-      elements.placeholder.classList.add('hidden');
-      var data = event.target.getVideoData();
-      updateCurrentTitle(data.title);
-      rememberVideo(currentId, data.title);
-      setStatus('Playing.');
-    } else if (event.data === window.YT.PlayerState.PAUSED) setStatus('Paused.');
-    else if (event.data === window.YT.PlayerState.ENDED) setStatus('Video ended.');
-    else if (event.data === window.YT.PlayerState.BUFFERING) setStatus('Loading video…');
+  function startPlayer(id) {
+    if (!apiReady || !window.YT || !window.YT.Player) return;
+    if (player) {
+      if (playerReady) {
+        try {
+          player.loadVideoById(id);
+        } catch (error) {
+          setStatus('The player could not load this video. Tap Play to retry.', true);
+        }
+      }
+      return;
+    }
+
+    initialId = id;
+    try {
+      player = new window.YT.Player('player', {
+        videoId: id,
+        playerVars: { playsinline: 1, origin: window.location.origin },
+        events: {
+          onReady: playerReadyHandler,
+          onStateChange: playerStateChange,
+          onError: playerError
+        }
+      });
+    } catch (error) {
+      player = null;
+      setStatus('YouTube player initialization failed. Check your connection and try again.', true);
+    }
   }
 
   function loadVideo(id) {
@@ -168,61 +337,108 @@
     elements.input.value = 'https://youtu.be/' + id;
     elements.title.textContent = 'Loading video…';
     elements.placeholder.classList.remove('hidden');
-    elements.play.disabled = true;
-    elements.pause.disabled = true;
+    setControlsReady(false);
     updateFavoriteButton();
-    setStatus('Connecting to YouTube…');
-    if (player) {
-      player.loadVideoById(id);
-      return;
+    setStatus(apiFailed ?
+      'YouTube player API failed to load. Check your connection and try again.' :
+      'Connecting to YouTube…');
+    if (apiReady) {
+      startPlayer(id);
+      if (playerReady) setControlsReady(true);
     }
-    if (!window.YT || !window.YT.Player) {
-      setStatus('YouTube player is still loading. Please try again in a moment.', true);
-      return;
-    }
-    player = new window.YT.Player('player', {
-      videoId: id,
-      playerVars: { playsinline: 1, origin: window.location.origin },
-      events: { onReady: onPlayerReady, onStateChange: onPlayerStateChange, onError: function (event) {
-        elements.placeholder.classList.remove('hidden');
-        setStatus('YouTube could not play this video (error ' + event.data + ').', true);
-      } }
-    });
   }
 
-  window.onYouTubeIframeAPIReady = function () { setStatus('Paste a YouTube link to get started.'); };
+  window.onYouTubeIframeAPIReady = function () {
+    apiReady = true;
+    apiFailed = false;
+    if (currentId) {
+      startPlayer(currentId);
+      if (playerReady) setControlsReady(true);
+    } else {
+      setStatus('Paste a YouTube link to get started.');
+    }
+  };
+
   elements.form.addEventListener('submit', function (event) {
     event.preventDefault();
     var id = getVideoId(elements.input.value);
-    if (!id) { setStatus('Enter a valid YouTube URL or 11-character video ID.', true); elements.input.focus(); return; }
+    if (!id) {
+      setStatus('Enter a valid YouTube URL or 11-character video ID.', true);
+      elements.input.focus();
+      return;
+    }
     loadVideo(id);
   });
-  elements.play.addEventListener('click', function () { if (player) player.playVideo(); });
-  elements.pause.addEventListener('click', function () { if (player) player.pauseVideo(); });
-  elements.favorite.addEventListener('click', function () { if (currentId) toggleFavorite(currentId); });
+
+  elements.play.addEventListener('click', function () {
+    if (player && playerReady) player.playVideo();
+  });
+  elements.pause.addEventListener('click', function () {
+    if (player && playerReady) player.pauseVideo();
+  });
+  elements.favorite.addEventListener('click', function () {
+    if (currentId) toggleFavorite(currentId);
+  });
+
+  function listClick(event) {
+    var button = event.target.closest('button[data-action]');
+    if (!button) return;
+    if (button.dataset.action === 'play') {
+      loadVideo(button.dataset.id);
+    } else if (button.dataset.action === 'remove-favorite') {
+      toggleFavorite(button.dataset.id);
+    } else {
+      removeHistory(button.dataset.id);
+    }
+  }
+
+  elements.favorites.addEventListener('click', listClick);
+  elements.history.addEventListener('click', listClick);
   elements.clear.addEventListener('click', function () {
     history = [];
-    save(STORAGE_KEYS.history, history);
-    renderLibrary();
+    save(KEYS.history, history);
+    renderLibrary('history');
   });
+
   function toggleFavorite(id) {
-    var existing = favorites.some(function (item) { return item.id === id; });
-    favorites = existing ? favorites.filter(function (item) { return item.id !== id; }) : [{ id: id, title: currentId === id ? elements.title.textContent : '' }].concat(favorites);
-    save(STORAGE_KEYS.favorites, favorites);
-    renderLibrary();
-    setStatus(existing ? 'Removed from favorites.' : 'Added to favorites.');
+    var exists = favorites.some(function (item) {
+      return item.id === id;
+    });
+    favorites = exists ?
+      favorites.filter(function (item) { return item.id !== id; }) :
+      [{
+        id: id,
+        title: currentId === id ?
+          elements.title.textContent.slice(0, MAX_TITLE) : ''
+      }].concat(favorites).slice(0, MAX_FAVORITES);
+    save(KEYS.favorites, favorites);
+    renderLibrary('favorites');
+    setStatus(exists ? 'Removed from favorites.' : 'Added to favorites.');
+  }
+
+  function removeHistory(id) {
+    history = history.filter(function (item) {
+      return item.id !== id;
+    });
+    save(KEYS.history, history);
+    renderLibrary('history');
+    setStatus('Removed from recently played.');
   }
 
   renderLibrary();
+
   var apiScript = document.createElement('script');
   apiScript.src = 'https://www.youtube.com/iframe_api';
   apiScript.async = true;
-  apiScript.onerror = function () { setStatus('Could not load the YouTube player API. Check your connection.', true); };
+  apiScript.onerror = function () {
+    apiFailed = true;
+    setStatus('Could not load the YouTube player API. Check your connection.', true);
+  };
   document.head.appendChild(apiScript);
 
   if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('./sw.js').catch(function () { /* App remains usable without offline caching. */ });
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
     });
   }
 }());

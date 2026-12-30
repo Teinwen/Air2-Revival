@@ -82,3 +82,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 650; }
   .icon-button { min-width: 44px; padding: 0 11px; }
   .favorite-label { display: none; }
 }
+
+/* Keep controls clear of iPad safe areas in standalone mode. */
+.app-shell { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+.video-row .remove-button { min-width: 40px; }

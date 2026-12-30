@@ -1,4 +1,4 @@
-# Air2 Revival V1.0
+# Air2 Revival V1.1
 
 A small, dark YouTube player PWA built with vanilla HTML, CSS, and JavaScript. It is designed with the iPad Air 2 and iPadOS 15 Safari in mind. Playback uses Google's official YouTube IFrame Player API; the app does not download or cache video streams.
 
@@ -46,6 +46,12 @@ This project uses relative file references, so it supports the repository subpat
 
 Only the app shell is cached by the service worker. YouTube API, iframe, and thumbnail requests remain network requests and are not stored by the app's service worker. Favorites and history remain in the browser's local storage until cleared from the app or browser. YouTube playback needs an internet connection.
 
+## V1.1 changes
+
+- YouTube requests submitted before the IFrame API is ready are retained and started when the API becomes available.
+- Favorites and history keep valid YouTube IDs, bounded titles, and a limited number of records. History rows can be removed individually.
+- The service worker caches only the application shell on the same origin and keeps YouTube requests on the network.
+- Apple web app metadata and PNG Home Screen icons support Add to Home Screen on older iPadOS versions.
 ## Verification
 
-The initial V1.0 source was checked for JavaScript syntax with Node.js and the static files were inspected locally. YouTube playback must be verified in a browser with network access; successful playback on the target iPad has not been claimed or tested.
+V1.1 source and static assets are checked locally. YouTube playback and Home Screen installation must be verified in Safari with network access; successful playback or installation on the target iPad has not been claimed or tested.

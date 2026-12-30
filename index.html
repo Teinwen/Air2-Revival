@@ -5,9 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101114">
   <meta name="description" content="A lightweight YouTube player for iPad.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Air2 Revival">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="assets/icon.svg">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
   <title>Air2 Revival</title>
 </head>
@@ -15,17 +18,15 @@
   <main class="app-shell">
     <header class="topbar">
       <a class="brand" href="./" aria-label="Air2 Revival home"><span class="brand-mark" aria-hidden="true">A</span><span>Air2 <span class="brand-light">Revival</span></span></a>
-      <span class="version">V1.0</span>
+      <span class="version">V1.1</span>
     </header>
-
     <section class="player-section" aria-label="YouTube player">
       <form id="video-form" class="url-form">
         <label class="sr-only" for="video-url">YouTube video URL or ID</label>
-        <input id="video-url" type="url" inputmode="url" autocapitalize="off" autocomplete="url" spellcheck="false" placeholder="Paste a YouTube link or video ID" aria-describedby="status" enterkeyhint="go">
+        <input id="video-url" type="text" inputmode="url" autocapitalize="off" autocomplete="url" spellcheck="false" placeholder="Paste a YouTube link or video ID" aria-describedby="status" enterkeyhint="go">
         <button class="primary-button" type="submit">Play video</button>
       </form>
       <p id="status" class="status" role="status" aria-live="polite">Paste a YouTube link to get started.</p>
-
       <div class="video-frame">
         <div id="player" title="YouTube video player"></div>
         <div id="player-placeholder" class="player-placeholder">
@@ -33,7 +34,6 @@
           <span>Your video will appear here</span>
         </div>
       </div>
-
       <div class="now-playing">
         <div class="video-info">
           <p class="eyebrow">NOW PLAYING</p>
@@ -43,13 +43,11 @@
           <span aria-hidden="true">☆</span><span class="favorite-label">Favorite</span>
         </button>
       </div>
-
       <div class="controls" aria-label="Playback controls">
         <button id="play-button" class="control-button play-control" type="button" disabled><span aria-hidden="true">▶</span> Play</button>
         <button id="pause-button" class="control-button" type="button" disabled><span aria-hidden="true">Ⅱ</span> Pause</button>
       </div>
     </section>
-
     <section class="library" aria-label="Video library">
       <div class="library-column">
         <div class="section-heading"><h2>Favorites</h2><span id="favorite-count" class="count">0</span></div>
